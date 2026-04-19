@@ -1,6 +1,6 @@
 package fr.loxoz.mods.betterwaystonesmenu.compat.tooltip;
 
-import net.blay09.mods.waystones.client.gui.widget.ITooltipProvider;
+import fr.loxoz.mods.betterwaystonesmenu.compat.tooltip.ITooltipProvider;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import org.jetbrains.annotations.NotNull;
 

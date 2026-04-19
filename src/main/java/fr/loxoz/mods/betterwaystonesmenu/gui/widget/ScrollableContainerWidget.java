@@ -1,6 +1,5 @@
 package fr.loxoz.mods.betterwaystonesmenu.gui.widget;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import fr.loxoz.mods.betterwaystonesmenu.compat.ScissorCompat;
 import fr.loxoz.mods.betterwaystonesmenu.compat.tooltip.ITooltipProviderParent;
 import fr.loxoz.mods.betterwaystonesmenu.compat.tooltip.PositionedTooltip;
@@ -9,8 +8,9 @@ import fr.loxoz.mods.betterwaystonesmenu.compat.widget.WidgetCompat;
 import fr.loxoz.mods.betterwaystonesmenu.util.Easing;
 import fr.loxoz.mods.betterwaystonesmenu.util.Easings;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Widget;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-public class ScrollableContainerWidget extends AbstractContainerEventHandler implements WidgetCompat, Widget, NarratableEntry, ITooltipProviderParent {
+public class ScrollableContainerWidget extends AbstractContainerEventHandler implements WidgetCompat, Renderable, NarratableEntry, ITooltipProviderParent {
     // widget properties
     private final List<GuiEventListener> children = new ArrayList<>();
     private int width;
@@ -79,6 +79,11 @@ public class ScrollableContainerWidget extends AbstractContainerEventHandler imp
         scrollTo(bottom ? getMaxScrollY() : getTargetScrollY());
     }
 
+    public void setPosition(int x, int y) {
+        setX(x);
+        setY(y);
+    }
+
     public void setSize(int width, int height) {
         setWidth(width);
         setHeight(height);
@@ -131,11 +136,10 @@ public class ScrollableContainerWidget extends AbstractContainerEventHandler imp
 
     // state
     public boolean isHovered() { return hovered; }
-    public boolean isFocused() { return false; }
 
-    // NOTE: the isActive method in Minecraft is normally true if both visible and active are true
-    // which here was replaced by the canInteract method
     @Override
+    public boolean isFocused() { return super.isFocused(); }
+
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
 
@@ -173,71 +177,69 @@ public class ScrollableContainerWidget extends AbstractContainerEventHandler imp
     }
 
     // render
-    public void applyTranslate(@NotNull PoseStack matrices) {
-        matrices.translate(getX(), getY() - getScrollY(), 0);
+    public void applyTranslate(@NotNull GuiGraphics guiGraphics) {
+        guiGraphics.pose().translate(getX(), getY() - getScrollY(), 0);
     }
 
     public void enableContentScissor() {
         ScissorCompat.enableScissor(Minecraft.getInstance(), getX(), getY(), getInnerWidth(), getInnerHeight());
     }
 
-    public void renderBackground(@NotNull PoseStack matrices) {}
+    public void renderBackground(@NotNull GuiGraphics guiGraphics) {}
 
-    public void renderContent(@NotNull PoseStack matrices, int mouseX, int mouseY, float partialTicks) {
+    public void renderContent(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
         // setup child mouse position
         int childMouseX = mouseX - getX();
         int childMouseY = (int) (mouseY - getY() + getScrollY());
         // render children with scissors
-        matrices.pushPose();
+        guiGraphics.pose().pushPose();
         enableContentScissor();
-        applyTranslate(matrices);
+        applyTranslate(guiGraphics);
         for (var child : children) {
-            if (!(child instanceof Widget drawable)) continue;
+            if (!(child instanceof Renderable drawable)) continue;
             int mx = childMouseX;
             int my = childMouseY;
             if (child instanceof AbstractWidget widget) {
-                int ey = getY() + widget.y;
+                int ey = (int) (getY() + widget.getY());
                 if (!isElementVisible(ey, ey + widget.getHeight())) {
-                    // widget.visible = false;
                     continue;
                 }
-                // widget.visible = true;
                 if (!hovered) { // using the cached value computed just before
                     mx = -1;
                     my = -1;
                 }
             }
-            drawable.render(matrices, mx, my, partialTicks);
+            drawable.render(guiGraphics, mx, my, partialTicks);
         }
         ScissorCompat.disableScissor();
-        matrices.popPose();
+        guiGraphics.pose().popPose();
     }
 
-    public void drawScrollbarBg(@NotNull PoseStack matrices) {
+    public void drawScrollbarBg(@NotNull GuiGraphics guiGraphics) {
         if (!alwaysRenderBg && !isOverflowing()) return;
-        fill(matrices, getX() + getWidth() - getScrollbarWidth(), getY(), getX() + getWidth(), getY() + getHeight(), scrollbarBg);
+        guiGraphics.fill(getX() + getWidth() - getScrollbarWidth(), getY(), getX() + getWidth(), getY() + getHeight(), scrollbarBg);
     }
 
-    public void drawScrollbarThumb(@NotNull PoseStack matrices) {
+    public void drawScrollbarThumb(@NotNull GuiGraphics guiGraphics) {
         if (!isOverflowing()) return;
         int thumbHeight = getScrollbarThumbHeight();
         int x1 = getX() + getWidth() - getScrollbarWidth();
         int x2 = getX() + getWidth();
-        int y1 = Math.max(getY(), (int) scrollY * (getHeight() - thumbHeight) / (int) getMaxScrollY() + getY());
+        int y1 = Math.max(getY(), (int) (scrollY * (getHeight() - thumbHeight) / getMaxScrollY()) + getY());
         if ((y1 - getY()) > getMaxScrollY()) return; // do not render scrollbar if out of bounds
         int y2 = Math.min(y1 + thumbHeight, getY() + getHeight()); // limit max scrollbar height to bottom
         boolean hoveredOrDragged = scrollbarHovered || scrollbarYDragged;
-        fill(matrices, x1, y1, x2, y2, hoveredOrDragged ? 0xffa0a0a0 : 0xff808080);
-        fill(matrices, x1, y1, x2 - 1, y2 - 1, hoveredOrDragged ? 0xffe0e0e0 : 0xffC0C0C0);
+        guiGraphics.fill(x1, y1, x2, y2, hoveredOrDragged ? 0xffa0a0a0 : 0xff808080);
+        guiGraphics.fill(x1, y1, x2 - 1, y2 - 1, hoveredOrDragged ? 0xffe0e0e0 : 0xffC0C0C0);
     }
 
-    public void renderScrollbar(@NotNull PoseStack matrices) {
-        drawScrollbarBg(matrices);
-        drawScrollbarThumb(matrices);
+    public void renderScrollbar(@NotNull GuiGraphics guiGraphics) {
+        drawScrollbarBg(guiGraphics);
+        drawScrollbarThumb(guiGraphics);
     }
 
     @Override
-    public void render(@NotNull PoseStack matrices, int mouseX, int mouseY, float partialTicks) {
+    public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
         if (!isVisible()) {
             hovered = false;
             return;
@@ -245,9 +247,9 @@ public class ScrollableContainerWidget extends AbstractContainerEventHandler imp
         hovered = isMouseInside(mouseX, mouseY);
         scrollbarHovered = isScrollbarAt(mouseX, mouseY);
         update();
-        renderBackground(matrices);
-        renderContent(matrices, mouseX, mouseY, partialTicks);
-        renderScrollbar(matrices);
+        renderBackground(guiGraphics);
+        renderContent(guiGraphics, mouseX, mouseY, partialTicks);
+        renderScrollbar(guiGraphics);
     }
 
     // overridden events
@@ -264,7 +266,6 @@ public class ScrollableContainerWidget extends AbstractContainerEventHandler imp
         if (!canInteract()) return false;
         if (isScrollbarAt(mouseX, mouseY)) {
             if (button == 0 && isOverflowing()) {
-                // TODO: when clicking on the scrollbar but not the thumb, scroll by the same amount as of page up and down keys
                 scrollbarYDragged = true;
             }
             return true;
@@ -315,16 +316,16 @@ public class ScrollableContainerWidget extends AbstractContainerEventHandler imp
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (!canInteract()) return false;
         if (!isMouseInside(mouseX, mouseY)) return false;
         if (!isScrollbarAt(mouseX, mouseY)) {
             // setup child mouse position
             double childMouseX = mouseX - getX();
             double childMouseY = mouseY - getY() + getScrollY();
-            if (super.mouseScrolled(childMouseX, childMouseY, amount)) return true;
+            if (super.mouseScrolled(childMouseX, childMouseY, horizontalAmount, verticalAmount)) return true;
         }
-        scrollBy(amount * scrollDeltaY);
+        scrollBy(verticalAmount * scrollDeltaY);
         return true;
     }
 
@@ -350,24 +351,8 @@ public class ScrollableContainerWidget extends AbstractContainerEventHandler imp
         return false;
     }
 
-    // focus auto scroll
-    @Override
-    public boolean changeFocus(boolean lookForwards) {
-        boolean bl = super.changeFocus(lookForwards);
-        if (bl) {
-            // scroll into view focused scrollable element
-            for (var child : children) {
-                if (child != getFocused()) continue;
-                if (!(child instanceof AbstractWidget widget)) continue;
-                if (!widget.isFocused()) continue;
-                scrollElementIntoView(widget);
-            }
-        }
-        return bl;
-    }
-
     public void scrollElementIntoView(AbstractWidget widget) {
-        scrollElementIntoView(widget.y, widget.getHeight());
+        scrollElementIntoView(widget.getY(), widget.getHeight());
     }
     public void scrollElementIntoView(int elementY, int elementHeight) {
         if (isElementFullyVisible(getY() + elementY, getY() + elementY + elementHeight)) return;
@@ -432,7 +417,7 @@ public class ScrollableContainerWidget extends AbstractContainerEventHandler imp
         return ITooltipProviderParent.super.getTooltips(visible).stream()
                 .filter(tooltip -> {
                     if (!(tooltip.getTarget() instanceof AbstractWidget widget)) return true;
-                    return isElementVisible(getY() + widget.y, getY() + widget.y + widget.getHeight());
+                    return isElementVisible(getY() + widget.getY(), getY() + widget.getY() + widget.getHeight());
                 })
                 .collect(Collectors.toList());
     }

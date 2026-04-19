@@ -1,24 +1,22 @@
 package fr.loxoz.mods.betterwaystonesmenu.compat.tooltip;
 
-import net.blay09.mods.waystones.client.gui.widget.ITooltipProvider;
 import net.minecraft.client.gui.components.AbstractWidget;
 
-/**
- * using {@link ITooltipProvider} as base type for compatibility with the waystones mod
- */
 public interface IPositionedTooltipProvider extends ITooltipProvider {
-    default TooltipPos getTooltipPos(int mouseX, int mouseY) {
-        return getTooltipPos(mouseX, mouseY, new TooltipOffset(0, 0));
-    }
+    boolean shouldShowTooltip();
 
-    default TooltipPos getTooltipPos(int mouseX, int mouseY, TooltipOffset widgetOffset) {
-        if (this instanceof AbstractWidget widget && widget.isFocused()) {
-            return getFromWidget(widget, widgetOffset);
+    default TooltipPos getTooltipPos(int mouseX, int mouseY) {
+        if (this instanceof AbstractWidget widget) {
+            return getFromWidget(widget, getTooltipOffset());
         }
         return new TooltipPos(mouseX, mouseY);
     }
 
+    default TooltipOffset getTooltipOffset() {
+        return TooltipOffset.ZERO;
+    }
+
     static TooltipPos getFromWidget(AbstractWidget widget, TooltipOffset offset) {
-        return new TooltipPos(widget.x + offset.x(), widget.y + offset.y());
+        return new TooltipPos(widget.getX() + offset.x(), widget.getY() + offset.y());
     }
 }

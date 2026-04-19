@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(jar xf *)",
+      "Bash(javap -p net/blay09/mods/waystones/core/PlayerWaystoneManager.class)",
+      "Bash(rm -rf net)",
+      "Bash(javap -p net/blay09/mods/waystones/client/gui/screen/WaystoneSelectionScreenBase.class)",
+      "Bash(javap -p net/blay09/mods/waystones/client/gui/screen/WaystoneSelectionScreen.class)",
+      "Bash(javap -p net/blay09/mods/waystones/network/message/SortWaystoneMessage.class)",
+      "Bash(javap -p net/blay09/mods/waystones/network/message/RemoveWaystoneMessage.class)",
+      "Bash(javap -p net/blay09/mods/waystones/network/message/SelectWaystoneMessage.class)",
+      "Bash(javap -p net/blay09/mods/waystones/network/message/RequestEditWaystoneMessage.class)",
+      "Bash(gradlew.bat compileJava *)",
+      "Bash(cmd *)",
+      "Bash(powershell *)"
+    ]
+  }
+}

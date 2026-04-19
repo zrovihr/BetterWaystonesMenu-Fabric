@@ -1,6 +1,5 @@
 package fr.loxoz.mods.betterwaystonesmenu.compat.tooltip;
 
-import net.blay09.mods.waystones.client.gui.widget.ITooltipProvider;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -23,13 +22,17 @@ public class PositionedTooltip implements IPositionedTooltipProvider {
     }
 
     @Override
-    public List<Component> getTooltip() {
-        return target.getTooltip();
+    public List<Component> getTooltipComponents() {
+        return target.getTooltipComponents();
     }
 
     @Override
-    public TooltipPos getTooltipPos(int mouseX, int mouseY, TooltipOffset widgetOffset) {
-        if (target instanceof IPositionedTooltipProvider positioned) return positioned.getTooltipPos(mouseX, mouseY, offset.get().add(widgetOffset));
-        return new TooltipPos(mouseX, mouseY);
+    public TooltipPos getTooltipPos(int mouseX, int mouseY) {
+        TooltipOffset off = offset.get();
+        if (target instanceof IPositionedTooltipProvider positioned) {
+            TooltipPos pos = positioned.getTooltipPos(mouseX, mouseY);
+            return new TooltipPos(pos.x() + off.x(), pos.y() + off.y());
+        }
+        return new TooltipPos(mouseX + off.x(), mouseY + off.y());
     }
 }

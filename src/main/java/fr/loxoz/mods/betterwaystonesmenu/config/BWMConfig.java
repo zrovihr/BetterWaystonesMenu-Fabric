@@ -1,43 +1,45 @@
 package fr.loxoz.mods.betterwaystonesmenu.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 public class BWMConfig {
-    public final ForgeConfigSpec.EnumValue<BWMSortMode> sortMode;
-    public final ForgeConfigSpec.BooleanValue reducedMotion;
-    public final ForgeConfigSpec.BooleanValue focusSearch;
-    public final ForgeConfigSpec.DoubleValue menuHeightScale;
-    // advanced
-    public final ForgeConfigSpec.BooleanValue specialCharsFirst;
-    public final ForgeConfigSpec.BooleanValue weightedSearch;
-    // disabled
-    public final ForgeConfigSpec.BooleanValue disabled;
+    public BWMSortMode sortMode = BWMSortMode.NAME;
+    public boolean focusSearch = true;
+    public boolean reducedMotion = false;
+    public double menuHeightScale = 0.66d;
+    public boolean specialCharsFirst = true;
+    public boolean weightedSearch = true;
+    public boolean disabled = false;
 
-    public BWMConfig(ForgeConfigSpec.Builder builder) {
-        sortMode = builder
-                .comment("Waystone List Sorting Mode")
-                .defineEnum("sortMode", BWMSortMode.NAME);
-        focusSearch = builder
-                .comment("Focus Search bar when the menu opens")
-                .define("focusSearch", true);
-        reducedMotion = builder
-                .comment("Disable scrollbar animation")
-                .define("reducedMotion", false);
-        menuHeightScale = builder
-                .comment("Menu height scale in percentage")
-                .defineInRange("menuHeightScale", 0.66d, 0.4d, 0.8d);
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("betterwaystonesmenu.json");
 
-        builder.push("advanced");
-        specialCharsFirst = builder
-                .comment("Put Special Characters at first for Sort by Name mode")
-                .define("specialCharsFirst", true);
-        weightedSearch = builder
-                .comment("Show most relevant search results first")
-                .define("weightedSearch", true);
-        builder.pop();
+    public static BWMConfig load() {
+        if (!Files.exists(CONFIG_PATH)) {
+            BWMConfig config = new BWMConfig();
+            config.save();
+            return config;
+        }
 
-        disabled = builder
-                .comment("Completely disable the menu")
-                .define("disabled", false);
+        try {
+            return GSON.fromJson(Files.newBufferedReader(CONFIG_PATH), BWMConfig.class);
+        } catch (IOException e) {
+            e.printStackTrace();
+            return new BWMConfig();
+        }
+    }
+
+    public void save() {
+        try {
+            Files.writeString(CONFIG_PATH, GSON.toJson(this));
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
     }
 }

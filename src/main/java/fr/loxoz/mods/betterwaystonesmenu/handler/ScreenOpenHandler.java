@@ -4,11 +4,8 @@ import fr.loxoz.mods.betterwaystonesmenu.BetterWaystonesMenu;
 import fr.loxoz.mods.betterwaystonesmenu.gui.BWMScreenUpgrader;
 import net.blay09.mods.waystones.client.gui.screen.SharestoneSelectionScreen;
 import net.blay09.mods.waystones.client.gui.screen.WaystoneSelectionScreen;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraftforge.client.event.ScreenOpenEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -21,23 +18,20 @@ public class ScreenOpenHandler {
         put(SharestoneSelectionScreen.class, (original, playerInventory) -> BWMScreenUpgrader.createFrom((SharestoneSelectionScreen) original, playerInventory));
     }};
 
-    @SubscribeEvent
-    public void onScreenOpen(ScreenOpenEvent e) {
-        if (e.getScreen() == null) return;
-        if (BetterWaystonesMenu.inst().config().disabled.get()) return;
-        ScreenSupplier supplier = supplierMap.get(e.getScreen().getClass());
-        if (supplier == null) return;
+    public Screen onScreenOpen(Screen screen, Inventory playerInventory) {
+        if (screen == null) return null;
+        if (BetterWaystonesMenu.inst().config().disabled) return screen;
+        ScreenSupplier supplier = supplierMap.get(screen.getClass());
+        if (supplier == null) return screen;
         if (ignoreNextMenu) {
             ignoreNextMenu = false;
-            return;
+            return screen;
         }
-        Minecraft client = Minecraft.getInstance();
-        if (client.player == null) return;
         try {
-            var screen = supplier.supply(e.getScreen(), client.player.getInventory());
-            e.setScreen(screen);
+            return supplier.supply(screen, playerInventory);
         } catch (Exception ex) {
             ex.printStackTrace();
+            return screen;
         }
     }
 

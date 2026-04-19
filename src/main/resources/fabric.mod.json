@@ -1,0 +1,35 @@
+{
+	"schemaVersion": 1,
+	"id": "betterwaystonesmenu",
+	"version": "${version}",
+	"name": "Better Waystones Menu",
+	"description": "Upgrades the Waystones selection menu with a scroll bar, search box, and sorting buttons.",
+	"authors": [
+		"Loxoz"
+	],
+	"contact": {
+		"homepage": "https://github.com/Loxoz/BetterWaystonesMenu",
+		"sources": "https://github.com/Loxoz/BetterWaystonesMenu"
+	},
+	"license": "MIT",
+	"icon": "assets/betterwaystonesmenu/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"fr.loxoz.mods.betterwaystonesmenu.BetterWaystonesMenuClient"
+		],
+		"modmenu": [
+			"fr.loxoz.mods.betterwaystonesmenu.compat.modmenu.ModMenuIntegration"
+		]
+	},
+	"mixins": [
+		"betterwaystonesmenu.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~${minecraft_version}",
+		"fabric": "*",
+		"waystones": ">=${waystones_version}",
+		"balm": ">=${balm_version}"
+	}
+}

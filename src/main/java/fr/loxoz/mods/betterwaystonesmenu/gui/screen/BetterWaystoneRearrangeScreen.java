@@ -1,8 +1,7 @@
 package fr.loxoz.mods.betterwaystonesmenu.gui.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import fr.loxoz.mods.betterwaystonesmenu.compat.CText;
+import fr.loxoz.mods.betterwaystonesmenu.BetterWaystonesMenu;
 import fr.loxoz.mods.betterwaystonesmenu.compat.widget.TexturedButtonTooltipWidget;
 import fr.loxoz.mods.betterwaystonesmenu.compat.widget.WidgetCompat;
 import fr.loxoz.mods.betterwaystonesmenu.gui.widget.BetterRemoveWaystoneButton;
@@ -13,17 +12,21 @@ import fr.loxoz.mods.betterwaystonesmenu.util.query.PartsQueryMatcher;
 import fr.loxoz.mods.betterwaystonesmenu.util.Utils;
 import fr.loxoz.mods.betterwaystonesmenu.util.WaystoneUtils;
 import net.blay09.mods.balm.api.Balm;
-import net.blay09.mods.waystones.api.IWaystone;
+import net.blay09.mods.waystones.api.Waystone;
+import net.blay09.mods.waystones.api.WaystoneVisibility;
 import net.blay09.mods.waystones.core.PlayerWaystoneManager;
 import net.blay09.mods.waystones.menu.WaystoneSelectionMenu;
 import net.blay09.mods.waystones.network.message.RemoveWaystoneMessage;
 import net.blay09.mods.waystones.network.message.SortWaystoneMessage;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.CommonComponents;
+import java.util.ArrayList;
+import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
@@ -36,7 +39,7 @@ import java.util.List;
 import java.util.Objects;
 
 public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen {
-    protected final List<IWaystone> waystones;
+    protected final List<Waystone> waystones;
     protected final Screen parent;
     private final Allowed allowed;
     protected ScrollableContainerWidget scrollable;
@@ -46,9 +49,9 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
     protected BetterTextFieldWidget queryField;
     protected IQueryMatcher queryMatcher = new PartsQueryMatcher();
 
-    public BetterWaystoneRearrangeScreen(WaystoneSelectionMenu container, Inventory playerInventory, Screen parent, Allowed allowed) {
-        super(container, playerInventory, CText.translatable("gui.betterwaystonesmenu.waystone_selection.rearrange"));
-        this.waystones = container.getWaystones();
+    public BetterWaystoneRearrangeScreen(WaystoneSelectionMenu container, Inventory playerInventory, Screen parent, Allowed allowed, List<Waystone> currentWaystones) {
+        super(container, playerInventory, Component.translatable("gui.betterwaystonesmenu.waystone_selection.rearrange"));
+        this.waystones = new ArrayList<>(currentWaystones);
         this.parent = parent;
         this.allowed = allowed;
         //noinspection SuspiciousNameCombination
@@ -69,25 +72,25 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
                 40, 0, 20, MENU_TEXTURE, 256, 256,
                 $ -> onClose(),
                 parent instanceof AbstractBetterWaystoneScreen ?
-                        CText.translatable("gui.betterwaystonesmenu.waystone_selection.back_to_waystones") :
+                        Component.translatable("gui.betterwaystonesmenu.waystone_selection.back_to_waystones") :
                         CommonComponents.GUI_BACK
         );
         addRenderableWidget(backBtn);
 
         if (queryField == null) {
-            queryField = new BetterTextFieldWidget(font, 0, 0, 100, 20, CText.translatable("gui.betterwaystonesmenu.waystone_selection.query_waystones"));
+            queryField = new BetterTextFieldWidget(font, 0, 0, 100, 20, Component.translatable("gui.betterwaystonesmenu.waystone_selection.query_waystones"));
             queryField.setMaxLength(128);
         }
         queryField.setPosition(leftPos + backBtn.getWidth() + UI_GAP, topPos);
         queryField.setWidth(leftPos + imageWidth - queryField._getX());
         addRenderableWidget(queryField);
-        if (inst().config().focusSearch.get()) {
+        if (BetterWaystonesMenu.inst().config().focusSearch) {
             setInitialFocus(queryField);
         }
 
         if (scrollable == null) {
             scrollable = new ScrollableContainerWidget(0, 0, CONTENT_WIDTH, 0);
-            if (inst().config().reducedMotion.get()) {
+            if (BetterWaystonesMenu.inst().config().reducedMotion) {
                 scrollable.setAnimated(false);
             }
         }
@@ -106,7 +109,7 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
     }
 
     public void updateList() {
-        IWaystone prevFocusedWaystone = null;
+        Waystone prevFocusedWaystone = null;
         if (scrollable.getFocused() instanceof DraggableButton btn) {
             prevFocusedWaystone = btn.getWaystone();
         }
@@ -118,26 +121,26 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
         int content_h = 0;
 
         int i = -1;
-        for (IWaystone waystone : waystones) {
+        for (Waystone waystone : waystones) {
             i++;
 
             // waystone button
             int btn_h = 20;
             int btn_w = scrollable.getInnerWidth() - BTN_GAP - (allowed.deletion ? 20 : 0);
             var msg = WaystoneUtils.getTrimmedWaystoneName(waystone, font, (int) (btn_w * 0.8f));
-            if (waystone.isGlobal()) msg.withStyle(ChatFormatting.AQUA);
+            if (waystone.getVisibility() == WaystoneVisibility.GLOBAL) msg.withStyle(ChatFormatting.AQUA);
             var btn = new DraggableButton(0, y, btn_w, btn_h, msg, i, waystone);
             scrollable.contents().add(btn);
 
-            if (Objects.equals(prevFocusedWaystone, waystone) && btn.changeFocus(true)) {
+            if (Objects.equals(prevFocusedWaystone, waystone)) {
                 scrollable.setFocused(btn);
                 scrollable.scrollElementIntoView(btn);
             }
 
             // remove button
             //noinspection ConstantConditions
-            if (allowed.deletion && (!waystone.isGlobal() || minecraft.player.getAbilities().instabuild)) {
-                var btn_rm = new BetterRemoveWaystoneButton(btn_w, y, 20, 20, waystone.isGlobal(), $ -> {
+            if (allowed.deletion && (waystone.getVisibility() != WaystoneVisibility.GLOBAL || minecraft.player.getAbilities().instabuild)) {
+                var btn_rm = new BetterRemoveWaystoneButton(btn_w, y, 20, 20, waystone.getVisibility() == WaystoneVisibility.GLOBAL, $ -> {
                     Player player = Objects.requireNonNull(Minecraft.getInstance().player);
                     PlayerWaystoneManager.deactivateWaystone(player, waystone);
                     Balm.getNetworking().sendToServer(new RemoveWaystoneMessage(waystone.getWaystoneUid()));
@@ -149,7 +152,7 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
             dropZones.add(new DropZone(y, y + btn_h, i));
 
             y += 20 + BTN_GAP;
-            int ch = btn.y + btn.getHeight();
+            int ch = (int) (btn.getY() + btn.getHeight());
             if (ch > content_h) content_h = ch;
         }
 
@@ -167,7 +170,7 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
             queryMatcher.setQuery(queryField.getValue());
         }
 
-        boolean reducedMotion = inst().config().reducedMotion.get();
+        boolean reducedMotion = BetterWaystonesMenu.inst().config().reducedMotion;
         if (reducedMotion == scrollable.isAnimated()) {
             scrollable.setAnimated(!reducedMotion);
         }
@@ -183,10 +186,10 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
         if (super.mouseClicked(mouseX, mouseY, button)) {
             if (scrollable.getFocused() instanceof DraggableButton btn) {
                 if (prevFocused != null && prevFocused != btn) {
-                    prevFocused.changeFocus(true);
+                    // prevFocused.changeFocus(true);
                 }
                 if (!btn.isFocused()) {
-                    btn.changeFocus(true);
+                    // btn.changeFocus(true);
                 }
             }
             return true;
@@ -195,10 +198,9 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
     }
 
     @Override
-    public void render(@NotNull PoseStack matrices, int mouseX, int mouseY, float partialTicks) {
-        renderBackground(matrices);
+    public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+        renderBackground(guiGraphics, mouseX, mouseY, partialTicks);
         // move the draggable button if dragged + scroll when reaching top or bottom
-        // scrollEndsSize represents the auto scroll padding size when reaching top or bottom of scrollable area while dragging
         int scrollEndsSize = 20;
         if (isDraggingWaystone()) {
             if (scrollable.isMouseInside(mouseX, mouseY)) {
@@ -213,18 +215,18 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
             draggedButton.setPosition(mouseX - dragContext.getOffsetX(), mouseY - dragContext.getOffsetY());
         }
         // version info
-        drawVersionInfo(matrices);
+        drawVersionInfo(guiGraphics);
         // bottom text info
         {
-            var lines = font.split(CText.translatable("gui.betterwaystonesmenu.waystone_selection.drag_info"), (imageWidth * 2));
+            var lines = font.split(Component.translatable("gui.betterwaystonesmenu.waystone_selection.drag_info"), (imageWidth * 2));
             int y = scrollable.getY() + scrollable.getHeight() + UI_GAP;
             for (var line : lines) {
-                drawCenteredString(matrices, font, line, width/2, y, 0x66ffffff);
+                guiGraphics.drawCenteredString(font, line, width/2, y, 0x66ffffff);
                 y += font.lineHeight +  2;
             }
         }
         // widgets and labels
-        super.render(matrices, mouseX, mouseY, partialTicks);
+        super.render(guiGraphics, mouseX, mouseY, partialTicks);
         // render top and bottom ends' auto scroll gradients
         if (isDraggingWaystone()) {
             int x1 = scrollable.getX();
@@ -232,39 +234,39 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
             int clrEnd = 0x1affffff;
             int clrMid = 0x00ffffff;
             if (scrollable.getScrollY() > 0.1) {
-                fillGradient(matrices, x1, scrollable.getY(), x2, scrollable.getY() + scrollEndsSize, clrEnd, clrMid);
+                guiGraphics.fillGradient(x1, scrollable.getY(), x2, scrollable.getY() + scrollEndsSize, clrEnd, clrMid);
             }
             if (scrollable.getScrollY() < (scrollable.getMaxScrollY() - 0.1)) {
                 int y = scrollable.getY() + scrollable.getHeight() - scrollEndsSize;
-                fillGradient(matrices, x1, y, x2, y + scrollEndsSize, clrMid, clrEnd);
+                guiGraphics.fillGradient(x1, y, x2, y + scrollEndsSize, clrMid, clrEnd);
             }
         }
         // render dragged button and hovered dropZone
         if (isDraggingWaystone()) {
             var hoveredZone = dragContext.getHoveredDropZone(mouseX, mouseY);
             if (hoveredZone != null && hoveredZone.idx != dragContext.getIndex()) {
-                int outlineY = scrollable.getY() - (int) scrollable.getScrollY();
-                Utils.drawOutline(matrices, scrollable.getX(), outlineY + hoveredZone.yStart(), scrollable.getX() + scrollable.getInnerWidth() - BTN_GAP, outlineY + hoveredZone.yEnd(), 0x99ffffff);
+                int outlineY = (int) (scrollable.getY() - scrollable.getScrollY());
+                Utils.drawOutline(guiGraphics, scrollable.getX(), outlineY + hoveredZone.yStart(), scrollable.getX() + scrollable.getInnerWidth() - BTN_GAP, outlineY + hoveredZone.yEnd(), 0x99ffffff);
             }
 
-            matrices.pushPose();
-            matrices.translate(0, 0, 500);
-            draggedButton.render(matrices, mouseX, mouseY, partialTicks);
-            matrices.popPose();
+            guiGraphics.pose().pushPose();
+            guiGraphics.pose().translate(0, 0, 500);
+            draggedButton.render(guiGraphics, mouseX, mouseY, partialTicks);
+            guiGraphics.pose().popPose();
         }
         // container slot's tooltip (unused for this menu)
-        renderTooltip(matrices, mouseX, mouseY);
+        renderTooltip(guiGraphics, mouseX, mouseY);
         // tooltips
-        renderChildrenTooltip(matrices, mouseX, mouseY);
+        renderChildrenTooltip(guiGraphics, mouseX, mouseY);
     }
 
     @Override
-    protected void renderLabels(@NotNull PoseStack matrices, int mouseX, int mouseY) {
+    protected void renderLabels(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-        matrices.pushPose();
-        matrices.translate(-leftPos, -topPos, 0);
-        drawCenteredString(matrices, font, getTitle().copy().withStyle(style -> style.withColor(ChatFormatting.GRAY)), width/2, topPos - font.lineHeight - UI_GAP, 0xffffff);
-        matrices.popPose();
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(-leftPos, -topPos, 0);
+        guiGraphics.drawCenteredString(font, getTitle().copy().withStyle(style -> style.withColor(ChatFormatting.GRAY)), width/2, topPos - font.lineHeight - UI_GAP, 0xffffff);
+        guiGraphics.pose().popPose();
     }
 
     @Override
@@ -282,31 +284,49 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
     }
 
     public void swapWaystones(int index, int otherIndex) {
-        //noinspection ConstantConditions
-        PlayerWaystoneManager.swapWaystoneSorting(minecraft.player, index, otherIndex);
-        Balm.getNetworking().sendToServer(new SortWaystoneMessage(index, otherIndex));
+        if (index < 0 || index >= waystones.size()) return;
+        Waystone w1 = waystones.get(index);
+        UUID otherUid;
+        Player player = Objects.requireNonNull(Minecraft.getInstance().player);
+        if (otherIndex < 0) {
+            otherUid = SortWaystoneMessage.SORT_FIRST;
+            waystones.remove(index);
+            waystones.add(0, w1);
+            PlayerWaystoneManager.sortWaystoneAsFirst(player, w1.getWaystoneUid());
+        } else if (otherIndex >= waystones.size()) {
+            otherUid = SortWaystoneMessage.SORT_LAST;
+            waystones.remove(index);
+            waystones.add(w1);
+            PlayerWaystoneManager.sortWaystoneAsLast(player, w1.getWaystoneUid());
+        } else {
+            Waystone w2 = waystones.get(otherIndex);
+            otherUid = w2.getWaystoneUid();
+            waystones.set(index, w2);
+            waystones.set(otherIndex, w1);
+            PlayerWaystoneManager.sortWaystoneSwap(player, w1.getWaystoneUid(), otherUid);
+        }
+        Balm.getNetworking().sendToServer(new SortWaystoneMessage(w1.getWaystoneUid(), otherUid));
         updateList();
     }
 
     public void shiftWaystone(int index, int offset, boolean shift) {
-        if (index >= 0 && index < waystones.size()) {
-            int otherIndex;
-            if (shift) {
-                otherIndex = offset == -1 ? -1 : waystones.size();
-            } else {
-                otherIndex = index + offset;
-                if (otherIndex < 0 || otherIndex >= waystones.size()) {
-                    return;
-                }
-            }
-
-            swapWaystones(index, otherIndex);
+        if (index < 0 || index >= waystones.size()) return;
+        int otherIndex;
+        if (shift) {
+            otherIndex = offset < 0 ? -1 : waystones.size();
+        } else {
+            otherIndex = index + offset;
+            if (otherIndex < 0 || otherIndex >= waystones.size()) return;
         }
+        swapWaystones(index, otherIndex);
     }
 
     @SuppressWarnings("ConstantConditions")
     @Override
     public void onClose() {
+        if (parent instanceof BetterWaystoneSelectionScreenBase selectionScreen) {
+            selectionScreen.syncWaystones(waystones);
+        }
         if (parent == null) {
             super.onClose();
             return;
@@ -315,27 +335,27 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
     }
 
     public void onDragStart(DraggableButton button, double mouseX, double mouseY) {
-        dragContext = new DragContext(button.index, (int) mouseX - button.x, (int) mouseY - button.y);
+        dragContext = new DragContext(button.index, (int) mouseX - button.getX(), (int) mouseY - button.getY());
         draggedButton.setMessage(button.getMessage());
     }
 
     public static record Allowed(boolean sorting, boolean deletion) {}
 
     public class DraggableButton extends Button {
-        private final IWaystone waystone;
+        private final Waystone waystone;
         private final int index;
 
-        public DraggableButton(int x, int y, int width, int height, Component message, int index, IWaystone waystone) {
-            super(x, y, width, height, message, $ -> {});
+        public DraggableButton(int x, int y, int width, int height, Component message, int index, Waystone waystone) {
+            super(x, y, width, height, message, $ -> {}, Button.DEFAULT_NARRATION);
             this.waystone = waystone;
             this.index = index;
         }
 
-        public IWaystone getWaystone() { return waystone; }
+        public Waystone getWaystone() { return waystone; }
         public int getIndex() { return index; }
 
         public boolean isMouseInside(double mouseX, double mouseY) {
-            return mouseX >= (double) x && mouseY >= (double) y && mouseX < (double) (x + getWidth()) && mouseY < (double) (y + getHeight());
+            return mouseX >= (double) getX() && mouseY >= (double) getY() && mouseX < (double) (getX() + getWidth()) && mouseY < (double) (getY() + getHeight());
         }
 
         @Override
@@ -362,50 +382,37 @@ public class BetterWaystoneRearrangeScreen extends AbstractBetterWaystoneScreen 
         public void playDownSound(@NotNull SoundManager p_93665_) {}
 
         @Override
-        protected int getYImage(boolean focused) {
-            return 0;
-        }
-
-        @Override
-        public void renderButton(@NotNull PoseStack matrices, int mouseX, int mouseY, float partialTicks) {
+        public void renderWidget(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
             if (dragContext != null && dragContext.index == index) return;
-            matrices.pushPose();
-            float prevAlpha = -1;
-            if (!queryMatcher.isBlank() && !queryMatcher.match(getMessage().getContents())) { // `getContents()` is faster than `getString()`
-                prevAlpha = alpha;
-                alpha *= 0.5;
-            }
-            super.renderButton(matrices, mouseX, mouseY, partialTicks);
-            if (prevAlpha >= 0) {
-                alpha = prevAlpha;
-            }
-            matrices.popPose();
+            guiGraphics.pose().pushPose();
+            super.renderWidget(guiGraphics, mouseX, mouseY, partialTicks);
+            guiGraphics.pose().popPose();
             if (isFocused()) {
-                Utils.drawOutline(matrices, x, y, x + width, y + height, 0x66ffffff);
+                Utils.drawOutline(guiGraphics, getX(), getY(), getX() + width, getY() + height, 0x66ffffff);
             }
         }
     }
 
-    public static class DraggedButton extends Button implements WidgetCompat {
+    public static class DraggedButton extends Button {
         public DraggedButton(int x, int y, int width, int height) {
-            super(x, y, width, height, CText.empty(), $ -> {});
+            super(x, y, width, height, Component.empty(), $ -> {}, Button.DEFAULT_NARRATION);
             active = false;
         }
 
         @Override
-        public int getX() { return x; }
+        public int getX() { return super.getX(); }
         @Override
-        public void setX(int x) { this.x = x; }
+        public void setX(int x) { super.setX(x); }
 
         @Override
-        public int getY() { return y; }
+        public int getY() { return super.getY(); }
         @Override
-        public void setY(int y) { this.y = y; }
+        public void setY(int y) { super.setY(y); }
 
         @Override
-        public void renderButton(@NotNull PoseStack matrices, int mouseX, int mouseY, float partialTicks) {
-            fill(matrices, getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0x997f7f7f);
-            super.renderButton(matrices, mouseX, mouseY, partialTicks);
+        public void renderWidget(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+            guiGraphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0x997f7f7f);
+            super.renderWidget(guiGraphics, mouseX, mouseY, partialTicks);
         }
     }
 

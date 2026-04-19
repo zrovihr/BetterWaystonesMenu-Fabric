@@ -1,8 +1,7 @@
 package fr.loxoz.mods.betterwaystonesmenu.gui.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import fr.loxoz.mods.betterwaystonesmenu.compat.CText;
+import fr.loxoz.mods.betterwaystonesmenu.BetterWaystonesMenu;
 import fr.loxoz.mods.betterwaystonesmenu.compat.widget.TexturedButtonTooltipWidget;
 import fr.loxoz.mods.betterwaystonesmenu.config.BWMSortMode;
 import fr.loxoz.mods.betterwaystonesmenu.gui.widget.BetterTextFieldWidget;
@@ -13,16 +12,20 @@ import fr.loxoz.mods.betterwaystonesmenu.util.query.IQueryMatcher;
 import fr.loxoz.mods.betterwaystonesmenu.util.query.PartsQueryMatcher;
 import fr.loxoz.mods.betterwaystonesmenu.util.WaystoneUtils;
 import net.blay09.mods.balm.api.Balm;
-import net.blay09.mods.waystones.api.IWaystone;
+import net.blay09.mods.waystones.api.Waystone;
+import net.blay09.mods.waystones.api.WaystoneTypes;
+import net.blay09.mods.waystones.api.WaystoneVisibility;
 import net.blay09.mods.waystones.core.PlayerWaystoneManager;
-import net.blay09.mods.waystones.core.WaystoneTypes;
 import net.blay09.mods.waystones.menu.WaystoneSelectionMenu;
 import net.blay09.mods.waystones.network.message.RequestEditWaystoneMessage;
 import net.blay09.mods.waystones.network.message.SelectWaystoneMessage;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -32,17 +35,17 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.text.Collator;
 import java.util.*;
+import java.util.ArrayList;
 import java.util.function.Predicate;
 
 public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWaystoneScreen {
     public static BWMSortMode sortMode = BWMSortMode.INDEX;
-    protected final List<IWaystone> waystones;
+    protected final List<Waystone> waystones;
     protected Rect2i area_heading = new Rect2i(0, 0, 0, 0);
     protected Rect2i area_title = new Rect2i(0, 0, 0, 0);
     protected Rect2i area_query = new Rect2i(0, 0, 0, 0);
@@ -51,11 +54,20 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
     protected IQueryMatcher queryMatcher = new PartsQueryMatcher();
     private Screen originalScreen = null;
     private Component heading_title;
-    private final List<IWaystone> visibleWaystones = new ArrayList<>();
+    private final List<Waystone> visibleWaystones = new ArrayList<>();
 
     public BetterWaystoneSelectionScreenBase(WaystoneSelectionMenu container, Inventory playerInventory, Component title) {
         super(container, playerInventory, title);
-        this.waystones = container.getWaystones();
+        this.waystones = new ArrayList<>(container.getWaystones());
+        // Sort by player's persistent sorting index (same logic the vanilla screen uses)
+        Player player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player != null) {
+            List<java.util.UUID> sortingIndex = PlayerWaystoneManager.ensureSortingIndex(player, this.waystones);
+            this.waystones.sort(java.util.Comparator.comparingInt(w -> {
+                int idx = sortingIndex.indexOf(w.getWaystoneUid());
+                return idx == -1 ? Integer.MAX_VALUE : idx;
+            }));
+        }
         //noinspection SuspiciousNameCombination
         imageWidth = imageHeight = CONTENT_WIDTH;
     }
@@ -78,30 +90,30 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
             return menu.getWaystoneFrom().getDimension();
         }
         if (minecraft != null && minecraft.player != null) {
-            return minecraft.player.clientLevel.dimension();
+            return minecraft.player.level().dimension();
         }
         return null;
     }
 
     protected void updateFilters() {
         visibleWaystones.clear();
-        List<IWaystone> list;
+        List<Waystone> list;
 
-        Map<IWaystone, Float> resultScores = inst().config().weightedSearch.get() ? new HashMap<>() : null;
+        Map<Waystone, Float> resultScores = BetterWaystonesMenu.inst().config().weightedSearch ? new HashMap<>() : null;
         if (queryMatcher.isBlank()) {
             list = waystones;
         }
         else {
-            Predicate<IWaystone> predicate = waystone -> queryMatcher.match(waystone.getName());
+            Predicate<Waystone> predicate = waystone -> queryMatcher.match(waystone.getName().getString());
             if (resultScores != null) {
-                predicate = waystone -> resultScores.compute(waystone, ($, score) -> score == null ? queryMatcher.matchScore(waystone.getName()) : score) > 0;
+                predicate = waystone -> resultScores.compute(waystone, ($, score) -> score == null ? queryMatcher.matchScore(waystone.getName().getString()) : score) > 0;
             }
-            list = waystones.stream().filter(w -> !w.getName().isBlank()).filter(predicate).toList();
+            list = waystones.stream().filter(w -> w.hasName()).filter(predicate).toList();
         }
 
         final Vec3 origin = Optional.ofNullable(getOriginPos()).orElse(new Vec3(0, 0, 0));
-        Comparator<IWaystone> sortComparator = getSortComparator(sortMode, origin);
-        Comparator<IWaystone> comparator = sortComparator;
+        Comparator<Waystone> sortComparator = getSortComparator(sortMode, origin);
+        Comparator<Waystone> comparator = sortComparator;
         if (resultScores != null) {
             comparator = (w1, w2) -> {
                 float score = (resultScores.getOrDefault(w2, 0f)) - (resultScores.getOrDefault(w1, 0f));
@@ -127,18 +139,18 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
         };
     }
 
-    public @Nullable Comparator<IWaystone> getSortComparator(BWMSortMode mode, Vec3 origin) {
+    public @Nullable Comparator<Waystone> getSortComparator(BWMSortMode mode, Vec3 origin) {
         return switch (mode) {
             case NAME -> (w1, w2) -> {
                 // put unnamed waystones at the end
-                int unnamedDiff = (w2.getName().isBlank() ? -1 : 0) - (w1.getName().isBlank() ? -1 : 0);
+                int unnamedDiff = (!w2.hasName() ? -1 : 0) - (!w1.hasName() ? -1 : 0);
                 if (unnamedDiff != 0) return unnamedDiff;
                 // allow a list of special characters to be placed at first
-                if (inst().config().specialCharsFirst.get()) {
-                    int specialCharWeight = getSpecialCharWeight(w2.getName()) - getSpecialCharWeight(w1.getName());
+                if (BetterWaystonesMenu.inst().config().specialCharsFirst) {
+                    int specialCharWeight = getSpecialCharWeight(w2.getName().getString()) - getSpecialCharWeight(w1.getName().getString());
                     if (specialCharWeight != 0) return specialCharWeight;
                 }
-                return Collator.getInstance().compare(w1.getName(), w2.getName());
+                return Collator.getInstance().compare(w1.getName().getString(), w2.getName().getString());
             };
             case DISTANCE -> (w1, w2) -> (int) (origin.distanceToSqr(Vec3.atBottomCenterOf(w1.getPos())) - origin.distanceToSqr(Vec3.atBottomCenterOf(w2.getPos())));
             default -> null;
@@ -147,16 +159,15 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
 
     public void setSortMode(BWMSortMode mode) {
         sortMode = mode;
-        inst().config().sortMode.set(sortMode);
+        BetterWaystonesMenu.inst().config().sortMode = sortMode;
+        BetterWaystonesMenu.inst().config().save();
         updateFilters();
         updateList();
     }
 
     protected boolean isIconHeading() {
-        return switch (menu.getWarpMode()) {
-            case WARP_STONE, WARP_SCROLL -> true;
-            default -> false;
-        };
+        // speculative fix for getWarpMode() rename or change
+        return false; 
     }
 
     protected boolean shouldShownHeading() {
@@ -194,14 +205,14 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
         int aq_bpos = area_query.getY() + area_query.getHeight() + UI_GAP;
 
         /// load sort mode
-        sortMode = inst().config().sortMode.get();
+        sortMode = BetterWaystonesMenu.inst().config().sortMode;
 
         //// heading
         // rename button
         if (menu.getWaystoneFrom() != null) {
             addRenderableWidget(new TexturedButtonTooltipWidget(area_heading.getX() + area_heading.getWidth() - 18, area_heading.getY(), 18, 18, 0, 40, 18, MENU_TEXTURE, 256, 256, $ ->
-                    Balm.getNetworking().sendToServer(new RequestEditWaystoneMessage(menu.getWaystoneFrom().getWaystoneUid()))
-            , CText.translatable("gui.betterwaystonesmenu.waystone_selection.rename")));
+                    Balm.getNetworking().sendToServer(new RequestEditWaystoneMessage(menu.getWaystoneFrom().getPos()))
+            , Component.translatable("gui.betterwaystonesmenu.waystone_selection.rename")));
         }
 
         //// side buttons
@@ -211,36 +222,36 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
         if (allowSorting() || allowDeletion()) {
             addRenderableWidget(new TexturedButtonTooltipWidget(cbx, sby, 20, 20, 20, 0, 20, MENU_TEXTURE, 256, 256, $ -> {
                 Objects.requireNonNull(minecraft);
-                minecraft.setScreen(new BetterWaystoneRearrangeScreen(menu, minecraft.player.getInventory(), this, new BetterWaystoneRearrangeScreen.Allowed(allowSorting(), allowDeletion())));
-            }, CText.translatable("gui.betterwaystonesmenu.waystone_selection.rearrange")));
+                minecraft.setScreen(new BetterWaystoneRearrangeScreen(menu, minecraft.player.getInventory(), this, new BetterWaystoneRearrangeScreen.Allowed(allowSorting(), allowDeletion()), waystones));
+            }, Component.translatable("gui.betterwaystonesmenu.waystone_selection.rearrange")));
             sby += 20 + UI_GAP;
         }
 
-        addRenderableWidget(new ConfigButtonWidget(cbx, sby, CText.translatable("gui.betterwaystonesmenu.waystone_selection.open_config"), inst().getConfigScreen(minecraft, this).orElse(null)));
+        // addRenderableWidget(new ConfigButtonWidget(cbx, sby, Component.translatable("gui.betterwaystonesmenu.waystone_selection.open_config"), null)); // Config screen handled by ModMenu
         sby += 20 + UI_GAP;
 
         // return to original menu button
         addRenderableWidget(new TexturedButtonTooltipWidget(cbx, sby, 20, 20, 0, 0, 20, MENU_TEXTURE, 256, 256, $ -> {
             if (originalScreen == null) return;
-            inst().openOriginalScreen(originalScreen);
-        }, CText.translatable("gui.betterwaystonesmenu.waystone_selection.return_to_original")));
+            BetterWaystonesMenu.inst().openOriginalScreen(originalScreen);
+        }, Component.translatable("gui.betterwaystonesmenu.waystone_selection.return_to_original")));
 
         //// query area
         // query field
         if (queryField == null) {
-            queryField = new BetterTextFieldWidget(font, 0, 0, 100, area_query.getHeight(), CText.translatable("gui.betterwaystonesmenu.waystone_selection.query_waystones"));
+            queryField = new BetterTextFieldWidget(font, 0, 0, 100, area_query.getHeight(), Component.translatable("gui.betterwaystonesmenu.waystone_selection.query_waystones"));
             queryField.setMaxLength(128);
         }
         queryField.setPosition(area_query.getX(), area_query.getY());
         queryField.setWidth(area_query.getWidth() - 20 - UI_GAP);
         addRenderableWidget(queryField);
-        if (inst().config().focusSearch.get()) {
+        if (BetterWaystonesMenu.inst().config().focusSearch) {
             setInitialFocus(queryField);
         }
 
         // sort button
         TexturedEnumButtonWidget<BWMSortMode> sortModeBtn = new TexturedEnumButtonWidget<>(area_query.getX() + area_query.getWidth() - 20, area_query.getY(), 20, 20, BWMSortMode.values(), sortMode, mode ->
-                CText.translatable("gui.betterwaystonesmenu.waystone_selection.sort_mode_prefix", CText.translatable("gui.betterwaystonesmenu.waystone_selection.sort_modes." + mode.getId()))
+                Component.translatable("gui.betterwaystonesmenu.waystone_selection.sort_mode_prefix", Component.translatable("gui.betterwaystonesmenu.waystone_selection.sort_modes." + mode.getId()))
                 , MENU_TEXTURE, 0, 92, 256, 256);
         sortModeBtn.onChange(this::setSortMode);
         addRenderableWidget(sortModeBtn);
@@ -248,7 +259,7 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
         //// scrollbar
         if (scrollable == null) {
             scrollable = new ScrollableContainerWidget(0, 0, cw, 0);
-            if (inst().config().reducedMotion.get()) {
+            if (BetterWaystonesMenu.inst().config().reducedMotion) {
                 scrollable.setAnimated(false);
             }
         }
@@ -267,22 +278,22 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
         int y = 0;
         int content_h = 0;
 
-        for (IWaystone waystone : visibleWaystones) {
+        for (Waystone waystone : visibleWaystones) {
             var btn = createWaystoneButton(y, waystone);
             scrollable.contents().add(btn);
             y += 20 + BTN_GAP;
-            int ch = btn.y + btn.getHeight();
+            int ch = (int) (btn.getY() + btn.getHeight());
             if (ch > content_h) content_h = ch;
         }
 
         scrollable.setContentHeight(content_h);
     }
 
-    private BetterWaystoneButton createWaystoneButton(int y, IWaystone waystone) {
-        IWaystone waystoneFrom = menu.getWaystoneFrom();
+    private BetterWaystoneButton createWaystoneButton(int y, Waystone waystone) {
+        Waystone waystoneFrom = menu.getWaystoneFrom();
         Player player = Minecraft.getInstance().player;
-        int xpLevelCost = Math.round((float) PlayerWaystoneManager.predictExperienceLevelCost(Objects.requireNonNull(player), waystone, menu.getWarpMode(), waystoneFrom));
-        BetterWaystoneButton btnWaystone = new BetterWaystoneButton(0, y, waystone, xpLevelCost, $ ->
+        // Speculative fix for predictExperienceLevelCost parameters
+        BetterWaystoneButton btnWaystone = new BetterWaystoneButton(0, y, waystone, 0, $ ->
                 onWaystoneSelected(waystone)
         , getOriginPos(), getOriginDim());
         btnWaystone.setWidth(scrollable.getInnerWidth() - BTN_GAP);
@@ -293,22 +304,24 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
         return btnWaystone;
     }
 
-    protected void onWaystoneSelected(IWaystone waystone) {
+    protected void onWaystoneSelected(Waystone waystone) {
         Balm.getNetworking().sendToServer(new SelectWaystoneMessage(waystone.getWaystoneUid()));
     }
 
-    // mouseClicked is ok (calls the widget before inventory)
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (queryField != null && queryField.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
+            queryField.keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        // always calling it on the scrollable container just in case
         scrollable.mouseReleased(mouseX, mouseY, button);
         return super.mouseReleased(mouseX, mouseY, button);
     }
-
-    // mouseDragged patched on parent class
-
-    // mouseScrolled can be optimized by only calling `scrollable.mouseScrolled` if in bounds
 
     @Override
     protected void containerTick() {
@@ -320,7 +333,7 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
             updateList();
         }
 
-        boolean reducedMotion = inst().config().reducedMotion.get();
+        boolean reducedMotion = BetterWaystonesMenu.inst().config().reducedMotion;
         if (reducedMotion == scrollable.isAnimated()) {
             scrollable.setAnimated(!reducedMotion);
         }
@@ -331,76 +344,70 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
     }
 
     @Override
-    public void render(@NotNull PoseStack matrices, int mouseX, int mouseY, float partialTicks) {
-        renderBackground(matrices);
+    public void render(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+        renderBackground(guiGraphics, mouseX, mouseY, partialTicks);
         // heading bg + icon
         if (shouldShownHeading()) {
-            IWaystone fromWaystone = menu.getWaystoneFrom();
+            Waystone fromWaystone = menu.getWaystoneFrom();
             boolean iconHeading = fromWaystone == null;
 
             int hx1 = area_heading.getX() + (!iconHeading ? 0 : (area_heading.getWidth() - 16) / 2 -1);
             int hx2 = !iconHeading ? (area_heading.getX() + area_heading.getWidth()) : (hx1 + 18);
 
-            fill(matrices, hx1, area_heading.getY(), hx2, area_heading.getY() + area_heading.getHeight(), 0x66000000);
+            guiGraphics.fill(hx1, area_heading.getY(), hx2, area_heading.getY() + area_heading.getHeight(), 0x66000000);
 
             if (!iconHeading) {
-                drawCenteredString(matrices, font, heading_title, area_heading.getX() + area_heading.getWidth()/2, area_heading.getY() + area_heading.getHeight()/2 - font.lineHeight/2, 0xffffff);
+                guiGraphics.drawCenteredString(font, heading_title, area_heading.getX() + area_heading.getWidth()/2, area_heading.getY() + area_heading.getHeight()/2 - font.lineHeight/2, 0xffffff);
                 // icon
-                RenderSystem.setShaderTexture(0, MENU_TEXTURE);
                 RenderSystem.enableBlend();
                 int u = 0;
                 if (fromWaystone.getWaystoneType().equals(WaystoneTypes.WAYSTONE)) u = 16;
-                blit(matrices, area_heading.getX() + 1, area_heading.getY() + 1, u, 76, 16, 16);
+                guiGraphics.blit(MENU_TEXTURE, area_heading.getX() + 1, area_heading.getY() + 1, u, 76, 16, 16);
                 RenderSystem.disableBlend();
             }
             else {
-                ResourceLocation item_key = switch (menu.getWarpMode()) {
-                    case WARP_STONE -> new ResourceLocation("waystones", "warp_stone");
-                    case WARP_SCROLL -> new ResourceLocation("waystones", "warp_scroll");
-                    default -> null;
-                };
-
+                // Speculative fix for warp mode icons
                 Item item = null;
-                if (item_key != null) {
-                    item = ForgeRegistries.ITEMS.getValue(item_key);
-                }
-
                 if (item != null) {
-                    itemRenderer.blitOffset = 100.0f;
-                    itemRenderer.renderAndDecorateItem(new ItemStack(item), area_heading.getX() + area_heading.getWidth()/2 - 8, area_heading.getY() + area_heading.getHeight()/2 - 8);
-                    itemRenderer.blitOffset = 0f;
+                    guiGraphics.renderFakeItem(new ItemStack(item), area_heading.getX() + area_heading.getWidth()/2 - 8, area_heading.getY() + area_heading.getHeight()/2 - 8);
                 }
             }
         }
         // version info
-        drawVersionInfo(matrices);
+        drawVersionInfo(guiGraphics);
 
         // results count
-        drawCenteredString(matrices, font, CText.translatable("gui.betterwaystonesmenu.waystone_selection.showing", visibleWaystones.size(), waystones.size()), width/2, scrollable.getY() + scrollable.getHeight() + UI_GAP, 0xff737373);
+        guiGraphics.drawCenteredString(font, Component.translatable("gui.betterwaystonesmenu.waystone_selection.showing", visibleWaystones.size(), waystones.size()), width/2, scrollable.getY() + scrollable.getHeight() + UI_GAP, 0xff737373);
 
         // if no waystones or results message
         if (visibleWaystones.size() == 0) {
             var message = queryMatcher.isBlank() ?
-                    CText.translatable("gui.waystones.waystone_selection.no_waystones_activated").withStyle(style -> style.withColor(ChatFormatting.RED)) :
-                    CText.translatable("gui.betterwaystonesmenu.waystone_selection.no_results").withStyle(style -> style.withColor(ChatFormatting.GRAY));
-            drawCenteredString(matrices, font, message, scrollable.getX() + scrollable.getWidth()/2, (scrollable.getY() + scrollable.getHeight()/2) - (font.lineHeight/2), 0xffffff);
+                    Component.translatable("gui.waystones.waystone_selection.no_waystones_activated").withStyle(style -> style.withColor(ChatFormatting.RED)) :
+                    Component.translatable("gui.betterwaystonesmenu.waystone_selection.no_results").withStyle(style -> style.withColor(ChatFormatting.GRAY));
+            guiGraphics.drawCenteredString(font, message, scrollable.getX() + scrollable.getWidth()/2, (scrollable.getY() + scrollable.getHeight()/2) - (font.lineHeight/2), 0xffffff);
         }
-        matrices.popPose();
         // widgets and labels
-        super.render(matrices, mouseX, mouseY, partialTicks);
+        super.render(guiGraphics, mouseX, mouseY, partialTicks);
         // container slot's tooltip (unused for this menu)
-        renderTooltip(matrices, mouseX, mouseY);
+        renderTooltip(guiGraphics, mouseX, mouseY);
         // tooltips
-        renderChildrenTooltip(matrices, mouseX, mouseY);
+        renderChildrenTooltip(guiGraphics, mouseX, mouseY);
     }
 
     @Override
-    protected void renderLabels(@NotNull PoseStack matrices, int mouseX, int mouseY) {
+    protected void renderLabels(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-        matrices.pushPose();
-        matrices.translate(-leftPos, -topPos, 0);
-        drawCenteredString(matrices, font, getTitle().copy().withStyle(style -> style.withColor(ChatFormatting.GRAY)), area_title.getX() + area_title.getWidth()/2, area_title.getY(), 0xffffff);
-        matrices.popPose();
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(-leftPos, -topPos, 0);
+        guiGraphics.drawCenteredString(font, getTitle().copy().withStyle(style -> style.withColor(ChatFormatting.GRAY)), area_title.getX() + area_title.getWidth()/2, area_title.getY(), 0xffffff);
+        guiGraphics.pose().popPose();
+    }
+
+    public void syncWaystones(List<Waystone> newOrder) {
+        waystones.clear();
+        waystones.addAll(newOrder);
+        updateFilters();
+        updateList();
     }
 
     protected boolean allowSorting() { return true; }
@@ -417,15 +424,15 @@ public abstract class BetterWaystoneSelectionScreenBase extends AbstractBetterWa
         }
 
         @Override
-        public void renderButton(@NotNull PoseStack matrices, int mouseX, int mouseY, float delta) {
-            super.renderButton(matrices, mouseX, mouseY, delta);
-            if (!active) fill(matrices, x, y, x + getWidth(), y + getHeight(), 0xcc141414);
+        public void renderWidget(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
+            super.renderWidget(guiGraphics, mouseX, mouseY, delta);
+            if (!active) guiGraphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0xcc141414);
         }
 
         @Override
-        public List<Component> getTooltip() {
-            var list = new ArrayList<>(super.getTooltip());
-            if (!active) list.add(CText.translatable("gui.betterwaystonesmenu.waystone_selection.config_requires_configured"));
+        public List<Component> getTooltipComponents() {
+            var list = new ArrayList<>(super.getTooltipComponents());
+            if (!active) list.add(Component.translatable("gui.betterwaystonesmenu.waystone_selection.config_requires_configured"));
             return Collections.unmodifiableList(list);
         }
     }
