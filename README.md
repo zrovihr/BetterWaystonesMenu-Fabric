@@ -1,3 +1,7 @@
+
+Ported from https://github.com/Loxoz/BetterWaystonesMenu
+Original by Loxoz
+
 # BetterWaystonesMenu
 
 [![Download on modrinth](https://raw.githubusercontent.com/Prospector/badges/master/modrinth-badge-72h-padded.png)](https://modrinth.com/mod/betterwaystonesmenu)
